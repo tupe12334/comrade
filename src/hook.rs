@@ -147,8 +147,7 @@ fn on_error_outcome(message: &str, options: &HookOptions) -> HookOutcome {
                 project_root: None,
             })
         })
-        .map(|config| config.on_error)
-        .unwrap_or(Action::Allow);
+        .map_or(Action::Allow, |config| config.on_error);
 
     match action {
         Action::Allow => HookOutcome {
