@@ -24,7 +24,7 @@ pub fn explain(
     } else {
         cwd.join(file)
     };
-    let evaluation = if outside_repo_skips(merged.outside_repo, &absolute) {
+    let evaluation = if outside_repo_skips(merged.outside_repo, file) {
         Evaluation {
             file: absolute.display().to_string(),
             model: model.map(str::to_string),

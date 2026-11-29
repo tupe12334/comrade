@@ -110,10 +110,10 @@ fn decide(stdin: &[u8], options: &HookOptions) -> Result<HookOutcome> {
     // Shell targets are never exempt. Their paths are not resolved the way the shell does.
     let may_skip = !targets::is_shell(&input.event);
     for raw in &files {
-        let file = absolute(raw, cwd.as_deref());
-        if may_skip && outside_repo_skips(config.outside_repo, &file) {
+        if may_skip && outside_repo_skips(config.outside_repo, Path::new(raw)) {
             continue;
         }
+        let file = absolute(raw, cwd.as_deref());
         let evaluation = engine.evaluate(&file, root.as_deref(), model.as_deref());
         if let Verdict::Block { message } = evaluation.verdict {
             return Ok(HookOutcome {
@@ -371,6 +371,40 @@ mod tests {
             &tmp.path().join("config"),
         );
         assert_eq!(outcome, HookOutcome::allow());
+    }
+
+    #[test]
+    fn write_tilde_path_under_cwd_is_blocked() {
+        // `~` is not expanded by the hook. The folder under cwd must not make the file look outside.
+        let Some(tmp) = paths::git_free_tempdir() else {
+            return;
+        };
+        let cwd = tmp.path().join("pr19x");
+        std::fs::create_dir_all(cwd.join("~/dev/x/src")).unwrap();
+        let outcome = opus_run(
+            "Write",
+            r#"{"file_path":"~/dev/x/src/zz.rs"}"#,
+            &cwd,
+            &tmp.path().join("config"),
+        );
+        assert!(outcome.stdout.contains("does not type"), "{outcome:?}");
+    }
+
+    #[test]
+    fn write_relative_path_in_git_free_cwd_is_blocked() {
+        // A relative path is resolved against cwd by the tool. Keep the rules.
+        let Some(tmp) = paths::git_free_tempdir() else {
+            return;
+        };
+        let cwd = tmp.path().join("scratch");
+        std::fs::create_dir_all(&cwd).unwrap();
+        let outcome = opus_run(
+            "Write",
+            r#"{"file_path":"step.sh"}"#,
+            &cwd,
+            &tmp.path().join("config"),
+        );
+        assert!(outcome.stdout.contains("does not type"), "{outcome:?}");
     }
 
     /// Runs a Write by an Opus model on `path` and returns the outcome.

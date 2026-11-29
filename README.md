@@ -231,12 +231,18 @@ The first enabled rule whose `files` match decides the edit.
 
 A file counts as outside a repository only when all of these hold:
 
-- The path is absolute, and it is not under `/proc`, `/dev` or `/sys`.
+- The path, as the agent sent it, is absolute and does not start with `~`. A relative path is resolved against the session folder by the tool, so it keeps the rules.
+- The path is not under `/proc`, `/dev` or `/sys`, both as written and after resolving the parent.
 - Its parent folder exists. The parent is resolved with `canonicalize`, so symlinks and `..` are resolved by the OS first.
-- Neither the path as written nor the resolved path has a `.git` ancestor. A `.git` can be a folder or a file (worktrees and submodules).
+- Neither the path as written nor the resolved path has a repo marker in any ancestor folder: `.git` (a folder or a file, as in worktrees and submodules), `.jj`, or `.comrade.toml`.
 - An existing file has one hard link. A file with more links may be a repo file under another name.
 
 If a check fails, or the path cannot be resolved, the rules apply. Fails closed.
+
+Known limits:
+
+- Check, then write, is not atomic. A background process can swap a symlink between the check and the write.
+- A bind mount can make a repo path appear under a scratch folder. Only root can set up a bind mount, and this check does not detect one.
 
 Only the user config (the built-in defaults, `config.toml` and `config.local.toml`) sets `outside_repo`. A project `.comrade.toml` ignores it, so a repo cannot turn the guard off.
 

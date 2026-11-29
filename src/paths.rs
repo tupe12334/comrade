@@ -61,16 +61,13 @@ pub fn project_root(start: &Path) -> PathBuf {
 ///
 /// Fails closed: returns false unless every check passes. The file must be
 /// absolute and outside `/proc`, `/dev` and `/sys`. Its parent folder must
-/// exist. Neither the path as written nor the canonical path may have a `.git`
-/// ancestor. An existing file that is not a folder must have one hard link
+/// exist, and its canonical path must sit outside `/proc`, `/dev` and `/sys`.
+/// Neither the path as written nor the canonical path may have a repo ancestor
+/// (`.git`, `.jj` or `.comrade.toml`). An existing file that is not a folder must have one hard link
 /// (unix only). `..` is resolved by the OS through `canonicalize`, after
 /// symlinks, so no text rewriting is needed.
 pub fn outside_any_repo(file: &Path) -> bool {
-    if !file.is_absolute()
-        || ["/proc", "/dev", "/sys"]
-            .iter()
-            .any(|p| file.starts_with(p))
-    {
+    if !file.is_absolute() || is_special(file) {
         return false;
     }
     let (Some(name), Some(parent)) = (file.file_name(), file.parent()) else {
@@ -79,8 +76,11 @@ pub fn outside_any_repo(file: &Path) -> bool {
     let Ok(real_parent) = parent.canonicalize() else {
         return false;
     };
+    if is_special(&real_parent) {
+        return false;
+    }
     let joined = real_parent.join(name);
-    if has_git_ancestor(file) || has_git_ancestor(&joined) {
+    if has_repo_ancestor(file) || has_repo_ancestor(&joined) {
         return false;
     }
     match std::fs::metadata(file) {
@@ -88,7 +88,7 @@ pub fn outside_any_repo(file: &Path) -> bool {
             let Ok(real_file) = file.canonicalize() else {
                 return false;
             };
-            if has_git_ancestor(&real_file) {
+            if has_repo_ancestor(&real_file) {
                 return false;
             }
             #[cfg(unix)]
@@ -106,11 +106,22 @@ pub fn outside_any_repo(file: &Path) -> bool {
     true
 }
 
+/// True for kernel and device trees, which are never repo files.
+fn is_special(path: &Path) -> bool {
+    ["/proc", "/dev", "/sys"]
+        .iter()
+        .any(|p| path.starts_with(p))
+}
+
 /// Walks up from the parent folder, so the file need not exist yet.
-fn has_git_ancestor(file: &Path) -> bool {
+///
+/// A folder is a repo root when it holds `.git` (a folder or a file, as in
+/// worktrees and submodules), `.jj`, or `.comrade.toml`.
+fn has_repo_ancestor(file: &Path) -> bool {
+    const MARKERS: [&str; 3] = [".git", ".jj", ".comrade.toml"];
     let mut current = file.parent();
     while let Some(dir) = current {
-        if dir.join(".git").exists() {
+        if MARKERS.iter().any(|m| dir.join(m).exists()) {
             return true;
         }
         current = dir.parent();
@@ -125,7 +136,7 @@ fn has_git_ancestor(file: &Path) -> bool {
 #[cfg(test)]
 pub(crate) fn git_free_tempdir() -> Option<tempfile::TempDir> {
     let tmp = tempfile::tempdir().unwrap();
-    if has_git_ancestor(&tmp.path().join("probe")) {
+    if has_repo_ancestor(&tmp.path().join("probe")) {
         eprintln!(
             "SKIPPED: a .git sits above {}. Outside-repo assertions did not run.",
             tmp.path().display()
@@ -250,6 +261,36 @@ mod tests {
         let link = tmp.path().join("dangling.rs");
         std::os::unix::fs::symlink(tmp.path().join("missing/x.rs"), &link).unwrap();
         assert!(!outside_any_repo(&link));
+    }
+
+    #[test]
+    fn jj_folder_counts_as_repo() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("proj");
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::create_dir(root.join(".jj")).unwrap();
+        assert!(!outside_any_repo(&root.join("src/step.rs")));
+    }
+
+    #[test]
+    fn project_config_file_counts_as_repo_root() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("proj");
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::write(root.join(".comrade.toml"), "").unwrap();
+        assert!(!outside_any_repo(&root.join("src/step.sh")));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn symlink_into_proc_is_not_outside() {
+        // The canonical parent of this link is under /proc, so the file is not a scratch file.
+        let tmp = tempfile::tempdir().unwrap();
+        let link = tmp.path().join("procl");
+        if std::os::unix::fs::symlink("/proc/self", &link).is_err() {
+            return;
+        }
+        assert!(!outside_any_repo(&link.join("x.rs")));
     }
 
     #[test]

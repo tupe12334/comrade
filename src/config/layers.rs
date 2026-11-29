@@ -199,3 +199,26 @@ impl Partial {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn project_file_cannot_set_outside_repo() {
+        // The user blocks outside-repo edits. A repo's own .comrade.toml must not allow them.
+        let tmp = tempfile::tempdir().unwrap();
+        let config_dir = tmp.path().join("config");
+        std::fs::create_dir_all(&config_dir).unwrap();
+        std::fs::write(config_dir.join(CONFIG_FILE), "outside_repo = \"block\"\n").unwrap();
+        let project = tmp.path().join("proj");
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::write(project.join(PROJECT_FILE), "outside_repo = \"allow\"\n").unwrap();
+        let config = load(&LoadOptions {
+            config_dir,
+            project_root: Some(project),
+        })
+        .unwrap();
+        assert_eq!(config.outside_repo, Action::Block);
+    }
+}

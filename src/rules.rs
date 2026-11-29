@@ -9,12 +9,17 @@ use crate::error::{Error, Result};
 use crate::paths;
 use crate::template;
 
-/// True when `outside_repo` lets the rules skip `file`.
+/// True when `outside_repo` lets the rules skip the file at `raw`.
 ///
+/// `raw` must be the path as the agent sent it, not joined to the cwd. Only
+/// an absolute path that does not start with `~` can skip. A relative or `~`
+/// path keeps the rules, because the shell or tool would resolve it elsewhere.
 /// Only file-tool targets may call this. Shell targets always keep the rules.
-/// Used by the hook and `explain`.
-pub fn outside_repo_skips(outside_repo: Action, file: &Path) -> bool {
-    outside_repo == Action::Allow && paths::outside_any_repo(file)
+pub fn outside_repo_skips(outside_repo: Action, raw: &Path) -> bool {
+    outside_repo == Action::Allow
+        && raw.is_absolute()
+        && !raw.to_string_lossy().starts_with('~')
+        && paths::outside_any_repo(raw)
 }
 
 /// Message used when `default_action` blocks a file that no rule covers.
