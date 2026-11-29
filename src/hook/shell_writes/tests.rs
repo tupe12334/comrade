@@ -75,6 +75,35 @@ fn detects_cp_mv_and_dd() {
 }
 
 #[test]
+fn detects_cp_mv_target_directory() {
+    assert_eq!(targets("cp -t src /tmp/main.rs"), vec!["src/main.rs"]);
+    assert_eq!(targets("cp -tsrc/ /tmp/main.rs"), vec!["src/main.rs"]);
+    assert_eq!(
+        targets("mv --target-directory=src a.rs /tmp/b.rs"),
+        vec!["src/a.rs", "src/b.rs"]
+    );
+    assert_eq!(targets("mv --target-directory src a.rs"), vec!["src/a.rs"]);
+    assert_eq!(targets("cp -vt src /tmp/main.rs"), vec!["src/main.rs"]);
+    assert_eq!(targets("install -t bin tool"), vec!["bin/tool"]);
+}
+
+#[test]
+fn detects_sed_long_script_options() {
+    assert_eq!(
+        targets("sed --expression='s/a/b/' -i src/main.rs"),
+        vec!["src/main.rs"]
+    );
+    assert_eq!(
+        targets("sed --file=fix.sed -i src/main.rs"),
+        vec!["src/main.rs"]
+    );
+    assert_eq!(
+        targets("sed --expression 's/a/b/' -i src/main.rs"),
+        vec!["src/main.rs"]
+    );
+}
+
+#[test]
 fn plain_commands_write_nothing() {
     assert!(targets("ls -la").is_empty());
     assert!(targets("cargo test").is_empty());
