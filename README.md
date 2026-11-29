@@ -234,7 +234,7 @@ A file counts as outside a repository only when all of these hold:
 - The path, as the agent sent it, is absolute and does not start with `~`. A relative path is resolved against the session folder by the tool, so it keeps the rules.
 - The path is not under `/proc`, `/dev` or `/sys`, both as written and after resolving the parent.
 - Its parent folder exists. The parent is resolved with `canonicalize`, so symlinks and `..` are resolved by the OS first.
-- Neither the path as written nor the resolved path has a repo marker in any ancestor folder: `.git` (a folder or a file, as in worktrees and submodules), `.jj`, or `.comrade.toml`.
+- Neither the path as written nor the resolved path has a repo marker in any ancestor folder: `.git` (a folder or a file, as in worktrees and submodules), `.jj`, `.hg`, `.svn`, or `.comrade.toml`. A marker that is a dangling symlink still counts. A bare git repo has no marker, so comrade treats files in it as outside a repo.
 - An existing file has one hard link. A file with more links may be a repo file under another name.
 
 If a check fails, or the path cannot be resolved, the rules apply. Fails closed.
