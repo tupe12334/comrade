@@ -176,7 +176,6 @@ files = [
     "*.tsx",
     "*.js",
     "*.jsx",
-    "*.py",
     "*.go",
     "*.java",
     "*.kt",
@@ -188,7 +187,6 @@ files = [
     "*.rb",
     "*.php",
     "*.scala",
-    "*.sh",
 ]
 allowed_models = ["*haiku*"]
 message = "Comrade {model}, the Party does not type. Send a Haiku comrade (subagent) to edit {file}."

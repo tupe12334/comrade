@@ -408,11 +408,11 @@ mod tests {
     #[test]
     fn unknown_model_blocks_by_default() {
         let engine = default_engine();
-        let eval = engine.evaluate(Path::new("/p/a.py"), None, None);
+        let eval = engine.evaluate(Path::new("/p/a.rs"), None, None);
         assert!(blocked(&eval.verdict));
         match eval.verdict {
             Verdict::Block { message } => {
-                assert!(message.contains("the Party could not tell who typed /p/a.py"))
+                assert!(message.contains("the Party could not tell who typed /p/a.rs"))
             }
             Verdict::Allow => unreachable!(),
         }
@@ -423,7 +423,7 @@ mod tests {
         let engine = default_engine();
         assert!(blocked(
             &engine
-                .evaluate(Path::new("/p/a.py"), None, Some("  "))
+                .evaluate(Path::new("/p/a.rs"), None, Some("  "))
                 .verdict
         ));
     }
@@ -432,7 +432,7 @@ mod tests {
     fn unknown_model_can_allow() {
         let engine = engine_from("unknown_model = \"allow\"");
         assert_eq!(
-            engine.evaluate(Path::new("/p/a.py"), None, None).verdict,
+            engine.evaluate(Path::new("/p/a.rs"), None, None).verdict,
             Verdict::Allow
         );
     }
