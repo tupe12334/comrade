@@ -160,13 +160,13 @@ impl Partial {
     fn apply(&mut self, raw: &crate::config::RawRule) {
         self.enabled = raw.enabled.or(self.enabled);
         if raw.files.is_some() {
-            self.files = raw.files.clone();
+            self.files.clone_from(&raw.files);
         }
         if raw.allowed_models.is_some() {
-            self.allowed_models = raw.allowed_models.clone();
+            self.allowed_models.clone_from(&raw.allowed_models);
         }
         if raw.message.is_some() {
-            self.message = raw.message.clone();
+            self.message.clone_from(&raw.message);
         }
     }
 
