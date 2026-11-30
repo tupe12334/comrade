@@ -198,8 +198,7 @@ fn array_entry<'a>(
 fn backup_path(path: &Path) -> PathBuf {
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
+        .map_or(0, |d| d.as_secs());
     let mut name = path.file_name().unwrap_or_default().to_os_string();
     name.push(format!(".comrade-backup-{stamp}"));
     path.with_file_name(name)
