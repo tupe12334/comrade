@@ -359,3 +359,25 @@ fn plain_arithmetic_is_not_a_write() {
     assert!(targets("for ((i=0;i<3;i++)); do echo; done").is_empty());
     assert!(targets("echo $((1+2))").is_empty());
 }
+
+#[test]
+fn line_continuation_does_not_hide_the_command() {
+    // `select` sends the input to the fallback scan; Bash drops `\` + newline first.
+    let pre = "select x in a; do break; done; ";
+    assert_eq!(
+        targets(&format!("{pre}tee\\\n src/main.rs")),
+        vec!["src/main.rs"]
+    );
+    assert_eq!(
+        targets(&format!("{pre}c\\\np a src/main.rs")),
+        vec!["src/main.rs"]
+    );
+    assert_eq!(
+        targets("for x in a; do break; done; tee\\\n src/main.rs"),
+        vec!["src/main.rs"]
+    );
+    assert_eq!(
+        targets(&format!("{pre}cp a\\\n src/main.rs")),
+        vec!["src/main.rs"]
+    );
+}
