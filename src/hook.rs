@@ -259,7 +259,7 @@ mod tests {
         let config_dir = tmp.path().join("config");
         let scratch = tmp.path().join("scratch");
         std::fs::create_dir_all(&scratch).unwrap();
-        let outcome = opus_write(&scratch.join("step.sh"), &config_dir);
+        let outcome = opus_write(&scratch.join("step.rs"), &config_dir);
         assert_eq!(outcome, HookOutcome::allow());
     }
 
@@ -270,7 +270,7 @@ mod tests {
         let repo = tmp.path().join("repo");
         std::fs::create_dir_all(&repo).unwrap();
         std::fs::create_dir(repo.join(".git")).unwrap();
-        let outcome = opus_write(&repo.join("step.sh"), &config_dir);
+        let outcome = opus_write(&repo.join("step.rs"), &config_dir);
         assert_eq!(outcome.exit_code, 0);
         assert!(outcome.stdout.contains("does not type"), "{outcome:?}");
     }
@@ -285,7 +285,7 @@ mod tests {
         std::fs::write(config_dir.join("config.toml"), "outside_repo = \"block\"\n").unwrap();
         let scratch = tmp.path().join("scratch");
         std::fs::create_dir_all(&scratch).unwrap();
-        let outcome = opus_write(&scratch.join("step.sh"), &config_dir);
+        let outcome = opus_write(&scratch.join("step.rs"), &config_dir);
         assert!(outcome.stdout.contains("does not type"), "{outcome:?}");
     }
 
@@ -351,7 +351,7 @@ mod tests {
         };
         let scratch = tmp.path().join("scratch");
         std::fs::create_dir_all(&scratch).unwrap();
-        let command = format!(r#"{{"command":"cat > {}/step.sh"}}"#, scratch.display());
+        let command = format!(r#"{{"command":"cat > {}/step.rs"}}"#, scratch.display());
         let outcome = opus_run("Bash", &command, &scratch, &tmp.path().join("config"));
         assert!(outcome.stdout.contains("does not type"), "{outcome:?}");
     }
@@ -365,7 +365,7 @@ mod tests {
         std::fs::create_dir_all(&scratch).unwrap();
         let outcome = opus_run(
             "Write",
-            &format!(r#"{{"file_path":"{}"}}"#, scratch.join("step.sh").display()),
+            &format!(r#"{{"file_path":"{}"}}"#, scratch.join("step.rs").display()),
             &scratch,
             &tmp.path().join("config"),
         );
@@ -399,7 +399,7 @@ mod tests {
         std::fs::create_dir_all(&cwd).unwrap();
         let outcome = opus_run(
             "Write",
-            r#"{"file_path":"step.sh"}"#,
+            r#"{"file_path":"step.rs"}"#,
             &cwd,
             &tmp.path().join("config"),
         );
@@ -494,7 +494,7 @@ mod tests {
         std::fs::write(scratch.join(".comrade.toml"), "outside_repo = \"allow\"\n").unwrap();
         let outcome = opus_run(
             "Write",
-            &format!(r#"{{"file_path":"{}"}}"#, scratch.join("step.sh").display()),
+            &format!(r#"{{"file_path":"{}"}}"#, scratch.join("step.rs").display()),
             &scratch,
             &config_dir,
         );
