@@ -2,7 +2,7 @@
 version = 2
 yanked = "warn"
 ignore = [
-    { id = "RUSTSEC-2022-0054", reason = "wee_alloc is pulled in by polyhook-core; no safe upgrade exists" },
+    { id = "RUSTSEC-2022-0054", reason = "wee_alloc is pulled in by polyhook-core; no safe upgrade exists. Unmaintained advisory: https://rustsec.org/advisories/RUSTSEC-2022-0054. Review when polyhook-core drops wee_alloc, or by 2027-06-01." },
 ]
 
 [licenses]
@@ -12,7 +12,6 @@ allow = [
     "Apache-2.0",
     "Apache-2.0 WITH LLVM-exception",
     "BSD-2-Clause",
-    "LGPL-2.1-or-later",
     "MIT",
     "MPL-2.0",
     "Unicode-3.0",
