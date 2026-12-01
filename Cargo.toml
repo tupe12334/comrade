@@ -46,4 +46,5 @@ tempfile = "3.27.0"
 unsafe_code = "forbid"
 
 [lints.clippy]
+assigning_clones = "deny"
 map_unwrap_or = "deny"
