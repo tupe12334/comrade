@@ -7,7 +7,8 @@
 //! - output redirects: `>`, `>>`, `>|`, `<>`, `&>`, `&>>` and `>&FILE` (not `2>&1` or `>/dev/null`)
 //! - `tee [-a] FILE...`
 //! - `sed -i[SUFFIX] ... FILE...` (also `sed -i '' ...` on macOS)
-//! - `cp`, `mv` and `install`, where the last operand is the target
+//! - `cp`, `mv` and `install`, where the last operand is the target, or
+//!   `DIR/<name>` for each source with `-t DIR` or `--target-directory=DIR`
 //! - `dd of=FILE`
 //! - `$(...)` and backtick substitutions in any word, in `${...}` and `$((...))`,
 //!   and in heredoc bodies that expand, analyzed as commands of their own
@@ -23,8 +24,6 @@
 //! - `env`, `sudo`, `command` and `nohup` wrappers, for example `env cp a src/main.rs`, `sudo tee`, `command cp`, `nohup tee`
 //! - `find -exec`
 //! - `touch`, `truncate`, `ln`, `rsync`, `patch`, `sponge` and `tar`
-//! - `cp` and `mv` with `-t` or `--target-directory`
-//! - `sed` with `--expression=` or `--file=`
 //! - `cd` in the same command
 //! - the `/dev/..` path form
 //!
@@ -388,12 +387,7 @@ pub(super) fn analyze(args: &[String], out: &mut Vec<String>) {
     match basename(program) {
         "tee" => out.extend(rest.iter().filter(|a| !a.starts_with('-')).cloned()),
         "sed" if sed_in_place(rest) => out.extend(sed_files(rest)),
-        "cp" | "mv" | "install" => {
-            let operands: Vec<&String> = rest.iter().filter(|a| !a.starts_with('-')).collect();
-            if operands.len() >= 2 {
-                out.push(operands[operands.len() - 1].clone());
-            }
-        }
+        "cp" | "mv" | "install" => out.extend(copy_targets(rest)),
         "dd" => out.extend(
             rest.iter()
                 .filter_map(|a| a.strip_prefix("of="))
@@ -407,6 +401,42 @@ fn basename(program: &str) -> &str {
     program.rsplit('/').next().unwrap_or(program)
 }
 
+/// Returns the files `cp`, `mv` or `install` writes. Without `-t`, that is the
+/// last operand. With `-t DIR`, `-tDIR`, `--target-directory[=]DIR` or a short
+/// cluster that ends in `t` (`-vt DIR`), it is `DIR/<name>` for each source.
+fn copy_targets(args: &[String]) -> Vec<String> {
+    let mut dir = None;
+    let mut operands = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        let arg = &args[i];
+        if let Some(d) = arg.strip_prefix("--target-directory=") {
+            dir = Some(d.to_string());
+        } else if arg == "--target-directory"
+            || (arg.starts_with('-')
+                && !arg.starts_with("--")
+                && arg.ends_with('t')
+                && arg.len() > 1)
+        {
+            dir = args.get(i + 1).cloned();
+            i += 1;
+        } else if let Some(d) = arg.strip_prefix("-t").filter(|d| !d.is_empty()) {
+            dir = Some(d.to_string());
+        } else if !arg.starts_with('-') {
+            operands.push(arg);
+        }
+        i += 1;
+    }
+    match dir {
+        Some(dir) => operands
+            .into_iter()
+            .map(|src| format!("{}/{}", dir.trim_end_matches('/'), basename(src)))
+            .collect(),
+        None if operands.len() >= 2 => vec![operands[operands.len() - 1].clone()],
+        None => Vec::new(),
+    }
+}
+
 fn sed_in_place(args: &[String]) -> bool {
     args.iter().any(|a| {
         a == "--in-place"
@@ -415,16 +445,22 @@ fn sed_in_place(args: &[String]) -> bool {
     })
 }
 
-/// Returns the files after the sed script. Handles `-e`, `-f` and `sed -i ''`.
+/// Returns the files after the sed script. Handles `-e`, `-f`, `--expression`,
+/// `--file` and `sed -i ''`.
 fn sed_files(args: &[String]) -> Vec<String> {
     let mut script_given = false;
     let mut positional = Vec::new();
     let mut i = 0;
     while i < args.len() {
         let arg = &args[i];
-        if arg == "-e" || arg == "-f" {
+        if arg == "-e" || arg == "-f" || arg == "--expression" || arg == "--file" {
             script_given = true;
             i += 2;
+            continue;
+        }
+        if arg.starts_with("--expression=") || arg.starts_with("--file=") {
+            script_given = true;
+            i += 1;
             continue;
         }
         if arg == "-i" && args.get(i + 1).is_some_and(String::is_empty) {

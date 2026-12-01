@@ -60,12 +60,14 @@ fn scan(command: &str, quotes_are_text: bool, out: &mut Vec<String>) -> bool {
             continue;
         }
         match c {
-            '\\' => {
-                if let Some(next) = chars.next() {
+            '\\' => match chars.next() {
+                // Bash removes `\` + newline (line continuation) before it splits words.
+                Some('\n') | None => {}
+                Some(next) => {
                     scan.quoted = true;
                     scan.push(next);
                 }
-            }
+            },
             '$' if !double && chars.peek() == Some(&'\'') => {
                 chars.next();
                 let mut body = String::new();
