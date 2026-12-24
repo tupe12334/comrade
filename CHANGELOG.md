@@ -3,6 +3,13 @@
 All notable changes to this project are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.0](https://github.com/tupe12334/comrade/compare/v0.2.0...v0.3.0) (2026-12-24)
+
+
+### Features
+
+* **hook:** check a polyhook event from another hook binary ([#33](https://github.com/tupe12334/comrade/issues/33)) ([cafb53a](https://github.com/tupe12334/comrade/commit/cafb53affb29f62d02d27c5a1df5571f51ad298e))
+
 ## [0.2.0](https://github.com/tupe12334/comrade/compare/v0.1.0...v0.2.0) (2026-12-01)
 
 
