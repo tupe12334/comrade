@@ -307,6 +307,19 @@ Treat the Bash check as a guard against common cases, not as a full sandbox.
 
 If the hook fails, comrade prints a message to stderr. It then applies `on_error`. The default is `allow`. A broken config does not lock you out. Set `on_error = "block"` if you prefer the opposite.
 
+## Use as a library
+
+Another hook binary can call comrade with a polyhook event that it already read:
+
+```rust
+let event = polyhook::read()?;
+if let Some(block) = comrade::hook::check(&event)? {
+    polyhook::respond(&block)?;
+}
+```
+
+[tupe-hooks](https://github.com/tupe12334/tupe-hooks) uses it.
+
 ## Add an agent
 
 polyhook reads and writes the hook format of each agent. To use a new agent, check that polyhook supports it. comrade needs no change for file edits or Bash writes.

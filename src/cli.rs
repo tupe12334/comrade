@@ -138,9 +138,7 @@ fn dispatch(cli: Cli) -> Result<i32> {
             }
             let options = HookOptions {
                 config_dir: cli.config_dir,
-                model_override: std::env::var(paths::MODEL_ENV)
-                    .ok()
-                    .filter(|m| !m.trim().is_empty()),
+                ..HookOptions::from_env()
             };
             let outcome = hook::run(&stdin, &options);
             if !outcome.stdout.is_empty() {

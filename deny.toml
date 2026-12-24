@@ -1,9 +1,7 @@
 [advisories]
 version = 2
 yanked = "warn"
-ignore = [
-    { id = "RUSTSEC-2022-0054", reason = "wee_alloc is pulled in by polyhook-core; no safe upgrade exists" },
-]
+ignore = []
 
 [licenses]
 version = 2
