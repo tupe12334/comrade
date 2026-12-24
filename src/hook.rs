@@ -13,7 +13,8 @@
 
 use std::path::{Path, PathBuf};
 
-use polyhook::HookEventEvent;
+use input::HookInput;
+use polyhook::{HookEvent, HookEventEvent, HookResponse};
 
 use crate::agents;
 use crate::config::{self, Action, LoadOptions};
@@ -29,6 +30,9 @@ mod shell_words;
 pub mod shell_writes;
 pub mod targets;
 
+#[cfg(test)]
+mod check_tests;
+
 /// Environment variable that polyhook reads to pick the agent.
 const CALLER_ENV: &str = "POLYHOOK_CALLER";
 
@@ -39,6 +43,19 @@ pub struct HookOptions {
     pub config_dir: Option<PathBuf>,
     /// Model to use instead of detecting one. From `COMRADE_MODEL`.
     pub model_override: Option<String>,
+}
+
+impl HookOptions {
+    /// Reads `COMRADE_MODEL`. The config folder stays `None`, so the default
+    /// location or `COMRADE_CONFIG_DIR` applies.
+    pub fn from_env() -> Self {
+        Self {
+            config_dir: None,
+            model_override: std::env::var(paths::MODEL_ENV)
+                .ok()
+                .filter(|m| !m.trim().is_empty()),
+        }
+    }
 }
 
 /// What the process must do after the hook runs.
@@ -85,13 +102,60 @@ pub fn run(stdin: &[u8], options: &HookOptions) -> HookOutcome {
 
 fn decide(stdin: &[u8], options: &HookOptions) -> Result<HookOutcome> {
     let input = input::read(stdin)?;
+    match block_message(&input, options)? {
+        Some(message) => Ok(HookOutcome {
+            exit_code: 0,
+            stdout: response::block(&message)?,
+            stderr: String::new(),
+        }),
+        None => Ok(HookOutcome::allow()),
+    }
+}
+
+/// Checks an event that the caller already read with polyhook.
+///
+/// Use this from another hook binary. Returns the block, or `None` when comrade
+/// has nothing to say. Reads `COMRADE_MODEL` and `COMRADE_CONFIG_DIR`.
+///
+/// # Errors
+///
+/// When the check fails and `on_error` is `allow`. Let the call pass then. With
+/// `on_error = "block"` a failure is a block.
+pub fn check(event: &HookEvent) -> std::result::Result<Option<HookResponse>, String> {
+    check_with(event, &HookOptions::from_env())
+}
+
+fn check_with(
+    event: &HookEvent,
+    options: &HookOptions,
+) -> std::result::Result<Option<HookResponse>, String> {
+    let input = HookInput {
+        event: event.clone(),
+        cwd: None,
+        transcript_path: event
+            .transcript_path
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .map(PathBuf::from),
+    };
+    match block_message(&input, options) {
+        Ok(message) => Ok(message.map(|m| HookResponse::block(&m))),
+        Err(e) => match on_error_action(options) {
+            Action::Block => Ok(Some(HookResponse::block(&e.to_string()))),
+            Action::Allow => Err(e.to_string()),
+        },
+    }
+}
+
+/// Returns the block message for the event, or `None` when the event may proceed.
+fn block_message(input: &HookInput, options: &HookOptions) -> Result<Option<String>> {
     if input.event.event != HookEventEvent::ToolBefore {
-        return Ok(HookOutcome::allow());
+        return Ok(None);
     }
 
     let files = targets::written_files(&input.event)?;
     if files.is_empty() {
-        return Ok(HookOutcome::allow());
+        return Ok(None);
     }
 
     let cwd = input.cwd.clone().or_else(|| std::env::current_dir().ok());
@@ -102,10 +166,10 @@ fn decide(stdin: &[u8], options: &HookOptions) -> Result<HookOutcome> {
         project_root: root.clone(),
     })?;
     if !config.enabled {
-        return Ok(HookOutcome::allow());
+        return Ok(None);
     }
     let engine = Engine::new(&config)?;
-    let model = model::detect(&input, options.model_override.as_deref());
+    let model = model::detect(input, options.model_override.as_deref());
 
     // Shell targets are never exempt. Their paths are not resolved the way the shell does.
     let may_skip = !targets::is_shell(&input.event);
@@ -116,14 +180,10 @@ fn decide(stdin: &[u8], options: &HookOptions) -> Result<HookOutcome> {
         let file = absolute(raw, cwd.as_deref());
         let evaluation = engine.evaluate(&file, root.as_deref(), model.as_deref());
         if let Verdict::Block { message } = evaluation.verdict {
-            return Ok(HookOutcome {
-                exit_code: 0,
-                stdout: response::block(&message)?,
-                stderr: String::new(),
-            });
+            return Ok(Some(message));
         }
     }
-    Ok(HookOutcome::allow())
+    Ok(None)
 }
 
 /// Makes a path absolute using the session cwd. Leaves absolute paths alone.
@@ -135,21 +195,24 @@ fn absolute(file: &str, cwd: Option<&Path>) -> PathBuf {
     }
 }
 
-/// Builds the outcome for a hook failure. Uses `on_error` from the user config.
+/// Returns `on_error` from the user config.
 ///
 /// If the user config cannot be read, the action is `allow`, so a broken
 /// config does not lock the user out.
-fn on_error_outcome(message: &str, options: &HookOptions) -> HookOutcome {
-    let action = paths::config_dir(options.config_dir.as_deref())
+fn on_error_action(options: &HookOptions) -> Action {
+    paths::config_dir(options.config_dir.as_deref())
         .and_then(|config_dir| {
             config::load(&LoadOptions {
                 config_dir,
                 project_root: None,
             })
         })
-        .map_or(Action::Allow, |config| config.on_error);
+        .map_or(Action::Allow, |config| config.on_error)
+}
 
-    match action {
+/// Builds the outcome for a hook failure. Uses `on_error` from the user config.
+fn on_error_outcome(message: &str, options: &HookOptions) -> HookOutcome {
+    match on_error_action(options) {
         Action::Allow => HookOutcome {
             exit_code: 0,
             stdout: String::new(),
