@@ -63,7 +63,7 @@ pub fn project_root(start: &Path) -> PathBuf {
 /// absolute and outside `/proc`, `/dev` and `/sys`. Its parent folder must
 /// exist, and its canonical path must sit outside `/proc`, `/dev` and `/sys`.
 /// Neither the path as written nor the canonical path may have a repo ancestor
-/// (`.git`, `.jj` or `.comrade.toml`). An existing file that is not a folder must have one hard link
+/// (`.git`, `.jj`, `.hg`, `.svn` or `.comrade.toml`). An existing file that is not a folder must have one hard link
 /// (unix only). `..` is resolved by the OS through `canonicalize`, after
 /// symlinks, so no text rewriting is needed.
 pub fn outside_any_repo(file: &Path) -> bool {
@@ -116,12 +116,17 @@ fn is_special(path: &Path) -> bool {
 /// Walks up from the parent folder, so the file need not exist yet.
 ///
 /// A folder is a repo root when it holds `.git` (a folder or a file, as in
-/// worktrees and submodules), `.jj`, or `.comrade.toml`.
+/// worktrees and submodules), `.jj`, `.hg`, `.svn`, or `.comrade.toml`.
+/// A marker that is a symlink counts even when its target is missing.
+/// A bare git repo has no marker, so files in it count as outside.
 fn has_repo_ancestor(file: &Path) -> bool {
-    const MARKERS: [&str; 3] = [".git", ".jj", ".comrade.toml"];
+    const MARKERS: [&str; 5] = [".git", ".jj", ".hg", ".svn", ".comrade.toml"];
     let mut current = file.parent();
     while let Some(dir) = current {
-        if MARKERS.iter().any(|m| dir.join(m).exists()) {
+        if MARKERS
+            .iter()
+            .any(|m| dir.join(m).symlink_metadata().is_ok())
+        {
             return true;
         }
         current = dir.parent();
@@ -269,6 +274,27 @@ mod tests {
         let root = tmp.path().join("proj");
         std::fs::create_dir_all(root.join("src")).unwrap();
         std::fs::create_dir(root.join(".jj")).unwrap();
+        assert!(!outside_any_repo(&root.join("src/step.rs")));
+    }
+
+    #[test]
+    fn hg_and_svn_folders_count_as_repo() {
+        for marker in [".hg", ".svn"] {
+            let tmp = tempfile::tempdir().unwrap();
+            let root = tmp.path().join("proj");
+            std::fs::create_dir_all(root.join("src")).unwrap();
+            std::fs::create_dir(root.join(marker)).unwrap();
+            assert!(!outside_any_repo(&root.join("src/step.rs")), "{marker}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dangling_git_symlink_counts_as_repo() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("proj");
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::os::unix::fs::symlink(root.join("missing"), root.join(".git")).unwrap();
         assert!(!outside_any_repo(&root.join("src/step.rs")));
     }
 
